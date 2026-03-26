@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EBE27 Outbound Pipeline Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+
+  .header {
+    background: linear-gradient(135deg, #1a1f2e 0%, #16213e 100%);
+    border-bottom: 1px solid #2d3748;
+    padding: 24px 32px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .header h1 { font-size: 22px; font-weight: 700; color: #fff; letter-spacing: -0.3px; }
+  .header h1 span { color: #6366f1; }
+  .header .subtitle { font-size: 13px; color: #718096; margin-top: 4px; }
+  .badge { background: #6366f1; color: #fff; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 20px; }
+
+  .kpi-row {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px;
+    padding: 24px 32px 0;
+  }
+  .kpi {
+    background: #1a1f2e; border: 1px solid #2d3748; border-radius: 12px;
+    padding: 20px; position: relative; overflow: hidden;
+  }
+  .kpi::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: var(--accent, #6366f1);
+  }
+  .kpi .label { font-size: 11px; font-weight: 600; color: #718096; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .value { font-size: 28px; font-weight: 800; color: #fff; margin: 8px 0 4px; line-height: 1; }
+  .kpi .sub { font-size: 12px; color: #718096; }
+  .kpi .delta { font-size: 12px; font-weight: 600; color: #48bb78; }
+
+  .grid { display: grid; gap: 20px; padding: 24px 32px 32px; }
+  .grid-2 { grid-template-columns: 1fr 1fr; }
+  .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .grid-23 { grid-template-columns: 2fr 1fr; }
+  .grid-32 { grid-template-columns: 3fr 2fr; }
+
+  .card {
+    background: #1a1f2e; border: 1px solid #2d3748; border-radius: 12px;
+    padding: 24px; position: relative;
+  }
+  .card h3 {
+    font-size: 13px; font-weight: 600; color: #a0aec0; text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 20px;
+  }
+  .card h3 .tag { font-size: 11px; background: #2d3748; color: #718096; padding: 2px 8px; border-radius: 4px; margin-left: 8px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+
+  .chart-wrap { position: relative; }
+
+  /* Funnel */
+  .funnel { display: flex; flex-direction: column; gap: 8px; }
+  .funnel-bar { display: flex; align-items: center; gap: 12px; }
+  .funnel-bar .name { font-size: 12px; color: #a0aec0; width: 110px; text-align: right; flex-shrink: 0; }
+  .funnel-bar .track { flex: 1; height: 32px; background: #2d3748; border-radius: 6px; overflow: hidden; }
+  .funnel-bar .fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding-left: 10px; font-size: 12px; font-weight: 700; color: #fff; transition: width 1s ease; }
+  .funnel-bar .count { font-size: 12px; color: #718096; width: 50px; text-align: right; }
+  .funnel-bar .pct { font-size: 11px; color: #48bb78; width: 42px; text-align: right; }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; font-weight: 600; color: #718096; text-transform: uppercase; letter-spacing: 0.5px; padding: 0 8px 12px; border-bottom: 1px solid #2d3748; }
+  td { padding: 10px 8px; border-bottom: 1px solid #1e2535; color: #e2e8f0; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #1e2535; }
+
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .pill-green { background: #1a3a2e; color: #48bb78; }
+  .pill-yellow { background: #3a3010; color: #ecc94b; }
+  .pill-blue { background: #1a2a3a; color: #63b3ed; }
+  .pill-red { background: #3a1a1a; color: #fc8181; }
+  .pill-purple { background: #2a1a3a; color: #b794f4; }
+
+  .bar-mini { height: 6px; border-radius: 3px; background: #6366f1; margin-top: 4px; }
+
+  /* Progress bar in table */
+  .tbar { height: 4px; background: #2d3748; border-radius: 2px; margin-top: 4px; }
+  .tbar-fill { height: 100%; border-radius: 2px; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+  .stat-list { display: flex; flex-direction: column; gap: 12px; }
+  .stat-item { display: flex; align-items: center; justify-content: space-between; }
+  .stat-item .sname { font-size: 13px; color: #e2e8f0; }
+  .stat-item .sval { font-size: 13px; font-weight: 700; color: #fff; }
+  .stat-item .sbar { flex: 1; margin: 0 12px; height: 6px; background: #2d3748; border-radius: 3px; overflow: hidden; }
+  .stat-item .sbar-fill { height: 100%; border-radius: 3px; }
+
+  footer { text-align: center; font-size: 11px; color: #4a5568; padding: 16px 32px 32px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>EBE27 Outbound Pipeline <span>Dashboard</span></h1>
+    <div class="subtitle">Leads &amp; Sales Performance Analysis &mdash; Full 2025 Season</div>
+  </div>
+  <span class="badge">E-COMMERCE BERLIN EXPO</span>
+</div>
+
+<!-- KPI Row -->
+<div class="kpi-row">
+  <div class="kpi" style="--accent:#6366f1">
+    <div class="label">Total Leads</div>
+    <div class="value">1,691</div>
+    <div class="sub">All pipelines combined</div>
+  </div>
+  <div class="kpi" style="--accent:#48bb78">
+    <div class="label">Confirmed Sales</div>
+    <div class="value">56</div>
+    <div class="sub">Stand contracts signed</div>
+  </div>
+  <div class="kpi" style="--accent:#ecc94b">
+    <div class="label">Total Revenue</div>
+    <div class="value">€455k</div>
+    <div class="sub">Confirmed exhibitors</div>
+  </div>
+  <div class="kpi" style="--accent:#63b3ed">
+    <div class="label">Conversion Rate</div>
+    <div class="value">2.7%</div>
+    <div class="sub">Leads → Confirmed</div>
+  </div>
+  <div class="kpi" style="--accent:#f6ad55">
+    <div class="label">sqm Sold</div>
+    <div class="value">402</div>
+    <div class="sub">Total floor space</div>
+  </div>
+  <div class="kpi" style="--accent:#b794f4">
+    <div class="label">Avg Deal Value</div>
+    <div class="value">€8.1k</div>
+    <div class="sub">Per confirmed exhibitor</div>
+  </div>
+</div>
+
+<!-- Row 1: Monthly Leads + Lead Sources -->
+<div class="grid grid-23">
+  <div class="card">
+    <h3>Monthly Leads Generated <span class="tag">by creation date</span></h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="monthlyLeads"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Lead Sources</h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="leadSources"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: Conversion Funnel + Sales Pipeline -->
+<div class="grid grid-2">
+  <div class="card">
+    <h3>Conversion Funnel</h3>
+    <div class="funnel">
+      <div class="funnel-bar">
+        <div class="name">Total Leads</div>
+        <div class="track"><div class="fill" style="width:100%;background:#6366f1">1,691</div></div>
+        <div class="count">1,691</div>
+        <div class="pct">100%</div>
+      </div>
+      <div class="funnel-bar">
+        <div class="name">Contacted</div>
+        <div class="track"><div class="fill" style="width:85%;background:#7c3aed">1,438</div></div>
+        <div class="count">1,438</div>
+        <div class="pct">85%</div>
+      </div>
+      <div class="funnel-bar">
+        <div class="name">Inquiries</div>
+        <div class="track"><div class="fill" style="width:71%;background:#5b21b6">1,209</div></div>
+        <div class="count">1,209</div>
+        <div class="pct">71%</div>
+      </div>
+      <div class="funnel-bar">
+        <div class="name">Offer Sent</div>
+        <div class="track"><div class="fill" style="width:14%;background:#4338ca">238</div></div>
+        <div class="count">238</div>
+        <div class="pct">14%</div>
+      </div>
+      <div class="funnel-bar">
+        <div class="name">Meeting/Call</div>
+        <div class="track"><div class="fill" style="width:10%;background:#3730a3">171</div></div>
+        <div class="count">171</div>
+        <div class="pct">10%</div>
+      </div>
+      <div class="funnel-bar">
+        <div class="name">Agreement</div>
+        <div class="track"><div class="fill" style="width:1.8%;background:#312e81">31</div></div>
+        <div class="count">31</div>
+        <div class="pct">1.8%</div>
+      </div>
+      <div class="funnel-bar">
+        <div class="name">Confirmed</div>
+        <div class="track"><div class="fill" style="width:3.3%;background:#48bb78">56</div></div>
+        <div class="count">56</div>
+        <div class="pct" style="color:#48bb78">2.7%</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Pipeline Distribution</h3>
+    <div class="chart-wrap" style="height:190px">
+      <canvas id="pipelineChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Row 3: Conversion by Source + Sales by Salesman -->
+<div class="grid grid-2">
+  <div class="card">
+    <h3>Conversion Rate by Lead Source</h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="conversionBySource"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Sales Performance by Salesman</h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="salesBySalesman"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Row 4: Monthly Revenue + Revenue by Source -->
+<div class="grid grid-23">
+  <div class="card">
+    <h3>Monthly Revenue &amp; Deals Closed</h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="monthlyRevenue"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Revenue by Channel</h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="revenueByChannel"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Row 5: Stand Categories + Lost Reasons -->
+<div class="grid grid-2">
+  <div class="card">
+    <h3>Revenue by Stand Category</h3>
+    <div class="chart-wrap" style="height:220px">
+      <canvas id="standCategories"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Top Lost Reasons <span class="tag">1,624 lost deals</span></h3>
+    <div class="stat-list" style="margin-top:4px">
+      <div class="stat-item">
+        <div class="sname">No Contact</div>
+        <div class="sbar"><div class="sbar-fill" style="width:100%;background:#fc8181"></div></div>
+        <div class="sval">779</div>
+      </div>
+      <div class="stat-item">
+        <div class="sname">Other / Comment</div>
+        <div class="sbar"><div class="sbar-fill" style="width:38%;background:#f6ad55"></div></div>
+        <div class="sval">293</div>
+      </div>
+      <div class="stat-item">
+        <div class="sname">Visit First</div>
+        <div class="sbar"><div class="sbar-fill" style="width:20%;background:#ecc94b"></div></div>
+        <div class="sval">152</div>
+      </div>
+      <div class="stat-item">
+        <div class="sname">Wrong Target Group</div>
+        <div class="sbar"><div class="sbar-fill" style="width:14%;background:#68d391"></div></div>
+        <div class="sval">107</div>
+      </div>
+      <div class="stat-item">
+        <div class="sname">No Budget</div>
+        <div class="sbar"><div class="sbar-fill" style="width:11%;background:#63b3ed"></div></div>
+        <div class="sval">83</div>
+      </div>
+      <div class="stat-item">
+        <div class="sname">No Interest</div>
+        <div class="sbar"><div class="sbar-fill" style="width:4%;background:#b794f4"></div></div>
+        <div class="sval">32</div>
+      </div>
+      <div class="stat-item">
+        <div class="sname">Different Strategy</div>
+        <div class="sbar"><div class="sbar-fill" style="width:2%;background:#76e4f7"></div></div>
+        <div class="sval">13</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 6: Top Countries + Exhibitor Fit + New vs Returning -->
+<div class="grid grid-3">
+  <div class="card">
+    <h3>Top Lead Countries</h3>
+    <div class="stat-list">
+      <div class="stat-item"><div class="sname">🇩🇪 Germany</div><div class="sbar"><div class="sbar-fill" style="width:100%;background:#6366f1"></div></div><div class="sval">347</div></div>
+      <div class="stat-item"><div class="sname">🇺🇸 United States</div><div class="sbar"><div class="sbar-fill" style="width:49%;background:#6366f1"></div></div><div class="sval">171</div></div>
+      <div class="stat-item"><div class="sname">🇬🇧 United Kingdom</div><div class="sbar"><div class="sbar-fill" style="width:38%;background:#6366f1"></div></div><div class="sval">131</div></div>
+      <div class="stat-item"><div class="sname">🇳🇱 Netherlands</div><div class="sbar"><div class="sbar-fill" style="width:23%;background:#6366f1"></div></div><div class="sval">80</div></div>
+      <div class="stat-item"><div class="sname">🇵🇱 Poland</div><div class="sbar"><div class="sbar-fill" style="width:21%;background:#6366f1"></div></div><div class="sval">72</div></div>
+      <div class="stat-item"><div class="sname">🇫🇷 France</div><div class="sbar"><div class="sbar-fill" style="width:16%;background:#6366f1"></div></div><div class="sval">57</div></div>
+      <div class="stat-item"><div class="sname">🇮🇹 Italy</div><div class="sbar"><div class="sbar-fill" style="width:16%;background:#6366f1"></div></div><div class="sval">57</div></div>
+      <div class="stat-item"><div class="sname">🇪🇸 Spain</div><div class="sbar"><div class="sbar-fill" style="width:15%;background:#6366f1"></div></div><div class="sval">52</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Exhibitor Fit Quality</h3>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="fitChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>New vs Returning Exhibitors</h3>
+    <div class="chart-wrap" style="height:100px; margin-bottom:16px">
+      <canvas id="newVsReturn"></canvas>
+    </div>
+    <h3 style="margin-top:8px">Domestic vs International</h3>
+    <div class="chart-wrap" style="height:100px">
+      <canvas id="domIntl"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Row 7: Salesman Detail Table -->
+<div class="grid" style="grid-template-columns:1fr">
+  <div class="card">
+    <h3>Salesman Performance — Full Breakdown</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Salesman</th>
+          <th>Leads Owned</th>
+          <th>Won (PD)</th>
+          <th>Conv. Rate</th>
+          <th>Confirmed Sales</th>
+          <th>Revenue</th>
+          <th>Avg Deal</th>
+          <th>Revenue Share</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Noel</strong></td>
+          <td>538</td>
+          <td>27</td>
+          <td><span class="pill pill-green">5.0%</span></td>
+          <td>23</td>
+          <td><strong>€184,600</strong></td>
+          <td>€8,026</td>
+          <td>
+            <div>45%</div>
+            <div class="tbar"><div class="tbar-fill" style="width:45%;background:#48bb78"></div></div>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Claudio</strong></td>
+          <td>584</td>
+          <td>12</td>
+          <td><span class="pill pill-yellow">2.1%</span></td>
+          <td>10</td>
+          <td><strong>€98,000</strong></td>
+          <td>€9,800</td>
+          <td>
+            <div>24%</div>
+            <div class="tbar"><div class="tbar-fill" style="width:24%;background:#ecc94b"></div></div>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Lucas Zarna</strong></td>
+          <td>383</td>
+          <td>8</td>
+          <td><span class="pill pill-blue">2.1%</span></td>
+          <td>7</td>
+          <td><strong>€73,500</strong></td>
+          <td>€10,500</td>
+          <td>
+            <div>18%</div>
+            <div class="tbar"><div class="tbar-fill" style="width:18%;background:#63b3ed"></div></div>
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Oskar</strong></td>
+          <td>171</td>
+          <td>7</td>
+          <td><span class="pill pill-green">4.1%</span></td>
+          <td>5</td>
+          <td><strong>€53,900</strong></td>
+          <td>€10,780</td>
+          <td>
+            <div>13%</div>
+            <div class="tbar"><div class="tbar-fill" style="width:13%;background:#b794f4"></div></div>
+          </td>
+        </tr>
+        <tr style="background:#1e2535">
+          <td><strong>Total</strong></td>
+          <td><strong>1,691</strong></td>
+          <td><strong>54</strong></td>
+          <td><span class="pill pill-blue">3.2%</span></td>
+          <td><strong>56</strong></td>
+          <td><strong>€455,200</strong></td>
+          <td><strong>€8,129</strong></td>
+          <td><strong>100%</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<footer>EBE27 &mdash; E-Commerce Berlin Expo &mdash; Outbound Pipeline Analysis &mdash; Generated March 2026</footer>
+
+<script>
+Chart.defaults.color = '#718096';
+Chart.defaults.borderColor = '#2d3748';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+Chart.defaults.font.size = 11;
+
+const COLORS = {
+  purple: '#6366f1', green: '#48bb78', yellow: '#ecc94b',
+  blue: '#63b3ed', orange: '#f6ad55', pink: '#ed64a6',
+  teal: '#4fd1c5', red: '#fc8181', lilac: '#b794f4'
+};
+
+// 1. Monthly Leads
+new Chart(document.getElementById('monthlyLeads'), {
+  type: 'bar',
+  data: {
+    labels: ['Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+    datasets: [{
+      label: 'Leads Generated',
+      data: [104, 275, 148, 232, 151, 174, 201, 231, 93, 66],
+      backgroundColor: '#6366f1',
+      borderRadius: 6,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { display: false } },
+      y: { grid: { color: '#2d3748' }, ticks: { stepSize: 50 } }
+    }
+  }
+});
+
+// 2. Lead Sources Donut
+new Chart(document.getElementById('leadSources'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Woodpecker', 'LinkedIn', 'Mass Mailing', 'DMEXCO', 'K5'],
+    datasets: [{
+      data: [1325, 162, 113, 81, 10],
+      backgroundColor: [COLORS.purple, COLORS.blue, COLORS.green, COLORS.orange, COLORS.teal],
+      borderWidth: 2, borderColor: '#1a1f2e',
+      hoverOffset: 8
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'right', labels: { padding: 12, usePointStyle: true, pointStyleWidth: 8 } }
+    },
+    cutout: '65%'
+  }
+});
+
+// 3. Pipeline Distribution Donut
+new Chart(document.getElementById('pipelineChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Outbound', 'Events', 'Re-orders', 'Inbound', 'Contest'],
+    datasets: [{
+      data: [1326, 273, 54, 25, 13],
+      backgroundColor: [COLORS.purple, COLORS.blue, COLORS.green, COLORS.orange, COLORS.lilac],
+      borderWidth: 2, borderColor: '#1a1f2e',
+      hoverOffset: 8
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'right', labels: { padding: 12, usePointStyle: true, pointStyleWidth: 8 } }
+    },
+    cutout: '65%'
+  }
+});
+
+// 4. Conversion by Source
+new Chart(document.getElementById('conversionBySource'), {
+  type: 'bar',
+  data: {
+    labels: ['Mass Mailing', 'LinkedIn', 'DMEXCO', 'Woodpecker', 'K5'],
+    datasets: [
+      {
+        label: 'Total Leads',
+        data: [113, 162, 81, 1325, 10],
+        backgroundColor: '#2d3748',
+        borderRadius: 4,
+        borderSkipped: false,
+        yAxisID: 'y1'
+      },
+      {
+        label: 'Conversion %',
+        data: [8.0, 4.9, 2.5, 2.6, 0],
+        backgroundColor: [COLORS.green, COLORS.blue, COLORS.yellow, COLORS.purple, COLORS.red],
+        borderRadius: 4,
+        borderSkipped: false,
+        yAxisID: 'y2',
+        type: 'line',
+        tension: 0.3,
+        pointBackgroundColor: [COLORS.green, COLORS.blue, COLORS.yellow, COLORS.purple, COLORS.red],
+        pointRadius: 6,
+        borderColor: 'transparent',
+        fill: false
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'top', labels: { usePointStyle: true, padding: 16 } }
+    },
+    scales: {
+      x: { grid: { display: false } },
+      y1: { position: 'left', grid: { color: '#2d3748' }, title: { display: true, text: 'Total Leads', color: '#718096' } },
+      y2: { position: 'right', grid: { display: false }, title: { display: true, text: 'Conv. Rate %', color: '#718096' }, ticks: { callback: v => v + '%' } }
+    }
+  }
+});
+
+// 5. Sales by Salesman (grouped bar)
+new Chart(document.getElementById('salesBySalesman'), {
+  type: 'bar',
+  data: {
+    labels: ['Noel', 'Claudio', 'Lucas', 'Oskar'],
+    datasets: [
+      {
+        label: 'Won Deals (PD)',
+        data: [27, 12, 8, 7],
+        backgroundColor: COLORS.purple,
+        borderRadius: 4,
+        borderSkipped: false,
+      },
+      {
+        label: 'Confirmed Sales',
+        data: [23, 10, 7, 5],
+        backgroundColor: COLORS.green,
+        borderRadius: 4,
+        borderSkipped: false,
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 16 } } },
+    scales: {
+      x: { grid: { display: false } },
+      y: { grid: { color: '#2d3748' }, beginAtZero: true }
+    }
+  }
+});
+
+// 6. Monthly Revenue
+new Chart(document.getElementById('monthlyRevenue'), {
+  type: 'bar',
+  data: {
+    labels: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+    datasets: [
+      {
+        label: 'Revenue (€)',
+        data: [32400, 34900, 45200, 17100, 4000, 35700, 46300, 15800, 68100, 70300, 29200, 11000],
+        backgroundColor: COLORS.purple,
+        borderRadius: 4,
+        borderSkipped: false,
+        yAxisID: 'y1'
+      },
+      {
+        label: 'Deals Closed',
+        data: [4, 4, 3, 3, 1, 4, 5, 2, 9, 7, 2, 1],
+        type: 'line',
+        borderColor: COLORS.green,
+        backgroundColor: 'transparent',
+        pointBackgroundColor: COLORS.green,
+        pointRadius: 5,
+        tension: 0.3,
+        yAxisID: 'y2'
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 16 } } },
+    scales: {
+      x: { grid: { display: false } },
+      y1: { position: 'left', grid: { color: '#2d3748' }, ticks: { callback: v => '€' + (v/1000).toFixed(0) + 'k' } },
+      y2: { position: 'right', grid: { display: false }, beginAtZero: true, ticks: { stepSize: 1 } }
+    }
+  }
+});
+
+// 7. Revenue by Channel
+new Chart(document.getElementById('revenueByChannel'), {
+  type: 'bar',
+  data: {
+    labels: ['Woodpecker', 'Mass Mailing', 'LinkedIn'],
+    datasets: [{
+      label: 'Revenue (€)',
+      data: [253400, 79100, 77500],
+      backgroundColor: [COLORS.purple, COLORS.orange, COLORS.blue],
+      borderRadius: 6,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    indexAxis: 'y',
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: '#2d3748' }, ticks: { callback: v => '€' + (v/1000).toFixed(0) + 'k' } },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// 8. Stand Categories
+new Chart(document.getElementById('standCategories'), {
+  type: 'bar',
+  data: {
+    labels: ['Prime', 'Ultra', 'Startup', 'Superhot', 'Grand', 'Hot'],
+    datasets: [{
+      label: 'Revenue (€)',
+      data: [87500, 83300, 48800, 46900, 45500, 23700],
+      backgroundColor: [COLORS.blue, COLORS.purple, COLORS.green, COLORS.yellow, COLORS.orange, COLORS.teal],
+      borderRadius: 6,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { display: false } },
+      y: { grid: { color: '#2d3748' }, ticks: { callback: v => '€' + (v/1000).toFixed(0) + 'k' } }
+    }
+  }
+});
+
+// 9. Exhibitor Fit
+new Chart(document.getElementById('fitChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Excellent Fit', 'Good Fit', 'Possible Fit', 'Not a Fit'],
+    datasets: [{
+      data: [1212, 204, 106, 38],
+      backgroundColor: [COLORS.green, COLORS.blue, COLORS.yellow, COLORS.red],
+      borderWidth: 2, borderColor: '#1a1f2e',
+      hoverOffset: 6
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'right', labels: { padding: 10, usePointStyle: true, pointStyleWidth: 8, font: { size: 10 } } }
+    },
+    cutout: '60%'
+  }
+});
+
+// 10. New vs Returning
+new Chart(document.getElementById('newVsReturn'), {
+  type: 'bar',
+  data: {
+    labels: ['New', 'Returning (EBE5-9)'],
+    datasets: [{
+      data: [45, 11],
+      backgroundColor: [COLORS.purple, COLORS.orange],
+      borderRadius: 4,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: '#2d3748' }, beginAtZero: true },
+      y: { grid: { display: false } }
+    }
+  }
+});
+
+// 11. Domestic vs International
+new Chart(document.getElementById('domIntl'), {
+  type: 'bar',
+  data: {
+    labels: ['Domestic (DE)', 'International'],
+    datasets: [{
+      data: [25, 28],
+      backgroundColor: [COLORS.blue, COLORS.teal],
+      borderRadius: 4,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: '#2d3748' }, beginAtZero: true },
+      y: { grid: { display: false } }
+    }
+  }
+});
+</script>
+</body>
+</html>
